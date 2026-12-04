@@ -97,12 +97,13 @@ Two format gates are mandatory rather than tidy:
 ├── docs/
 │   ├── adr/
 │   │   ├── 0001-node-as-a-hard-requirement.md
-│   │   └── 0002-the-picker-is-a-permission-prompt.md
+│   │   ├── 0002-the-picker-is-a-permission-prompt.md
+│   │   └── 0003-background-sessions-announce-their-own-asks.md
 │   └── agents/
 │       ├── issue-tracker.md    # issues live in GitHub Issues, via `gh`
 │       └── domain.md           # where the domain docs live
 └── tests/
-    ├── installer.test.js               # the suite: `npm test`, 95 named cases, no framework
+    ├── installer.test.js               # the suite: `npm test`, 97 named cases, no framework
     ├── verify-macos.sh                 # manual macOS release harness, run against a tarball
     └── Test-TaskCompleteRandomness.ps1 # Windows clip distribution, prints a table
 ```
@@ -307,12 +308,13 @@ Three entries, built by `hookPlan()` in `src/settings.js`.
 | Event | Matcher | Category | Script |
 | --- | --- | --- | --- |
 | `Stop` | none | `task-complete` or `decision-needed` | `play-sound` |
-| `Notification` | `permission_prompt\|agent_needs_input\|elicitation_dialog` | `decision-needed` | `play-category` |
+| `Notification` | `permission_prompt\|elicitation_dialog\|elicitation_url_dialog` | `decision-needed` | `play-category` |
 | `StopFailure` | none | `error` | `play-category` |
 
-Six decisions behind that table, each verified against the hook reference:
+Seven decisions behind that table, each verified against the hook reference:
 
 - **`Notification` is matched to requests for input only.** Unmatched it fires on all eight notification types, including `auth_success` — a successful login announcing *"Waiting on you."* — and `agent_completed`, which is a subagent announcing itself and is out for the same reason `SubagentStop` is. The lifecycle types `elicitation_complete` and `elicitation_response` report that a request *finished*, so they stay silent; `elicitation_dialog` is a real request and does not. `idle_prompt` is deliberately excluded: it fires on a timer rather than on a question, so it nags rather than signals.
+- **`agent_needs_input` is deliberately not matched**, as of 1.5.2. Since Claude Code 2.1.3xx the agents view raises it when a background session needs input — and the background session runs these same hooks, so its own dialog raises `permission_prompt` six seconds later. Matched together they played `decision-needed` twice per ask. Each session announces its own moments; the relay is a second report of one. A few rare foreground dialogs that also use the type (computer use's first-use prompt, auto-mode choices, a mod's dialog) go quiet as the accepted cost. `elicitation_url_dialog`, an MCP server asking you to open a link, is matched. Verified against 2.1.336; see `docs/adr/0003`.
 - **`PreToolUse` on `AskUserQuestion` is deliberately not wired**, as of 1.5.1. It was wired on the belief that the multiple-choice picker had no notification type of its own. It does: Claude Code renders the picker as a permission dialog, and every permission dialog left open for six seconds raises a `Notification` of type `permission_prompt` — which the `Notification` entry above already matches. Wired together the two played `decision-needed` twice per question, a few seconds apart. Verified against Claude Code 2.1.260 with a process watcher; the six-second delay is a constant in its permission-dialog code, cancelled if the dialog is answered sooner.
 
   > Dropping it also retires the one hook that could break Claude Code: `PreToolUse` can *block* the tool call — exit code 2 means "do not do this". Both `play-category` scripts still exit 0 unconditionally, on every path including every error path, and keep doing so anyway — cheap insurance against it being wired there again.
@@ -330,7 +332,7 @@ Every hook exits quietly when its category folder is missing or empty. **Deletin
 
 ## Testing
 
-`npm test` runs `tests/installer.test.js`: 95 named cases, `node:assert` only, no framework — the package has zero runtime dependencies and there is no reason for the tests to add any. Every filesystem test runs against an `fs.mkdtempSync` sandbox, and the settings-merge tests use a fixed set of Unix `hookFacts` so the merge is testable on any host platform.
+`npm test` runs `tests/installer.test.js`: 97 named cases, `node:assert` only, no framework — the package has zero runtime dependencies and there is no reason for the tests to add any. Every filesystem test runs against an `fs.mkdtempSync` sandbox, and the settings-merge tests use a fixed set of Unix `hookFacts` so the merge is testable on any host platform.
 
 It covers the plan table (including `uninstallGate`/`readConsent`), the settings rewrite (including BOM round-tripping, third-party hook survival, and upgrading from a `.sh` install), install and uninstall effects, and the player probe order. `Stop` classification parity with `play-sound.ps1` is checked rather than assumed: the classifier pattern is extracted from both `play-sound.js` and `play-sound.ps1` and asserted identical on every platform, and on Windows the shared fixture table is additionally run through the real .NET regex engine via `powershell.exe`. One test reads the **real** `~/.claude/settings.json` on the machine running it, if there is one, and asserts it survives a merge semantically intact.
 
