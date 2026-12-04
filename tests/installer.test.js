@@ -282,6 +282,30 @@ test('PreToolUse is never wired, and a pre-1.5.1 AskUserQuestion entry is unwire
   assert.ok(!plan.some((entry) => entry.event === 'PreToolUse'), 'PreToolUse must not be in the plan');
 });
 
+test('Notification matches permission and elicitation prompts, never agent_needs_input', () => {
+  // agent_needs_input is the agents view relaying a background session's
+  // ask; that session raises its own permission_prompt six seconds later,
+  // so matching both played decision-needed twice. See docs/adr/0003.
+  const plan = hookPlan('/h', UNIX_FACTS);
+  const types = plan.find((entry) => entry.event === 'Notification').matcher.split('|');
+  assert.deepEqual(types.sort(), ['elicitation_dialog', 'elicitation_url_dialog', 'permission_prompt']);
+});
+
+test('a pre-1.5.2 Notification matcher is rewritten without agent_needs_input', () => {
+  const root = sandbox();
+  const p = path.join(root, 'settings.json');
+  fs.writeFileSync(p, JSON.stringify({
+    hooks: {
+      Notification: [{ matcher: 'permission_prompt|agent_needs_input|elicitation_dialog', hooks: [{ type: 'command', command: 'node "/home/j/.claude/hooks/play-category.js" decision-needed', timeout: 10 }] }],
+    },
+  }, null, 2));
+  const { removed } = mergeSettings(p, path.join(root, 'hooks'), UNIX_FACTS);
+  assert.equal(removed, 1, 'the old entry must be stripped on upgrade');
+  const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+  assert.equal(cfg.hooks.Notification.length, 1, 'exactly one Notification entry afterwards');
+  assert.ok(!cfg.hooks.Notification[0].matcher.includes('agent_needs_input'), 'agent_needs_input must not be written back');
+});
+
 test('SessionStart is never wired', () => {
   const root = sandbox();
   const p = path.join(root, 'settings.json');

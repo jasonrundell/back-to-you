@@ -174,7 +174,7 @@ Notification ──→ 🔊 "Waiting on you."
 | `Notification` | Claude asks for permission or input | `decision-needed` |
 | `StopFailure` | A turn ends on an API error | `error` |
 
-`Notification` is matched to the types that are genuinely a request for input. That includes the multiple-choice picker: Claude Code shows it as a permission dialog, and a permission dialog left open for six seconds raises a `permission_prompt` notification. `PostToolUseFailure` is deliberately left alone: it fires on every failed tool call, including a `grep` that finds nothing, and would buzz constantly.
+`Notification` is matched to the types that are genuinely a request for input. That includes the multiple-choice picker: Claude Code shows it as a permission dialog, and a permission dialog left open for six seconds raises a `permission_prompt` notification. `agent_needs_input` is deliberately left out as of v1.5.2: it is the agents view relaying a background session's question, and that session already plays its own clip for it — matched, every background ask played twice. `PostToolUseFailure` is deliberately left alone: it fires on every failed tool call, including a `grep` that finds nothing, and would buzz constantly.
 
 **`SubagentStop` is deliberately not wired**, and there is no subagent-done clip as of v1.3.0. A subagent finishing isn't a moment that wants you back — the turn is still running — and a turn that fans out to several of them announced every one, which got repetitive fast. The `Stop` clip at the end of the turn already covers it. Upgrading unwires the event and deletes the clip it used to play; a take you added to that folder yourself is kept, as always.
 

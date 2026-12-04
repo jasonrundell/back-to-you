@@ -32,6 +32,10 @@ const CATEGORIES = [
   { name: 'error', required: false, whenSilent: 'when a turn ends on an API error' },
 ];
 
+// The Notification types that are a request for input. Why each is in or
+// out is in the note on hookPlan below.
+const NOTIFICATION_MATCHER = 'permission_prompt|elicitation_dialog|elicitation_url_dialog';
+
 /**
  * The three wired events.
  *
@@ -49,6 +53,23 @@ const CATEGORIES = [
  * Notification is matched to the types that are genuinely a request for
  * input; unmatched it also fires on auth_success, and on agent_completed -
  * the same subagent announcement by another route, out for the same reason.
+ *
+ * agent_needs_input is NOT matched, as of 1.5.2. Since Claude Code 2.1.3xx
+ * the agents view raises it when a background session blocks on a question
+ * - and the background session is a full Claude Code process that runs
+ * these same hooks, so its own permission dialog raises permission_prompt
+ * six seconds later. Matched together they played decision-needed twice per
+ * ask, the same immediate-then-delayed pair as PreToolUse below. Each
+ * session announces its own moments; the relay is a second report of one.
+ * The cost is a handful of rare foreground dialogs that also use the type
+ * (computer-use first use, auto-mode choices, a mod's dialog), which go
+ * quiet - accepted, since every relayed background ask doubled.
+ * Verified against 2.1.336 by driving a real background session against a
+ * stub API - see docs/adr/0003.
+ *
+ * elicitation_url_dialog IS matched, as of 1.5.2: it is a newer type for
+ * an MCP server asking you to open a link, a request for input like
+ * elicitation_dialog, raised once per dialog.
  *
  * PreToolUse/AskUserQuestion is NOT wired, as of 1.5.1. It was, on the
  * belief that the multiple-choice picker had no notification type of its
@@ -71,7 +92,7 @@ function hookPlan(hooksDir, facts) {
     { event: 'Stop', matcher: null, command: sound },
     {
       event: 'Notification',
-      matcher: 'permission_prompt|agent_needs_input|elicitation_dialog',
+      matcher: NOTIFICATION_MATCHER,
       command: category('decision-needed'),
     },
     { event: 'StopFailure', matcher: null, command: category('error') },
